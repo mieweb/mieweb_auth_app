@@ -48,7 +48,10 @@ function call(pathname, params, timeoutMs) {
         try {
           result = JSON.parse(body);
         } catch {
-          result = { ok: false, error: body.trim() || `HTTP ${res.statusCode}` };
+          // Not our API answering (an error page from a proxy, or DNS still pointing somewhere old).
+          const text = body.trim();
+          const readable = text && !text.startsWith('<') && text.length <= 300;
+          result = { ok: false, error: readable ? text : `unexpected reply from ${url.origin} (HTTP ${res.statusCode}). If the dev proxy just moved, your DNS may be stale; try again in a few minutes.` };
         }
         resolve({ ...result, status: res.statusCode });
       });
