@@ -1,12 +1,13 @@
 // Dev proxy (api-magic-box) client: gives this machine's app a public URL at
-// https://{user}[-{handle}].dev.bluehive.com through the Cloudflare tunnel.
+// https://{user}[-{handle}].dev.bluehive.com.
 //
-// Registering sends an "Open dev tunnel?" push through MIE Auth; approve it on your phone.
-// You must be on the VPN. The tunnel is closed again (without a push) when the app exits.
+// Registering only works from the internal network or VPN: the proxy sees this machine's address
+// and forwards the URL to it. It sends an "Open dev tunnel?" push through MIE Auth; approve it on
+// your phone. The tunnel is closed again (without a push) when the app exits.
 //
 // Environment:
 //   MIEAUTH_USER    MIE Auth username, also your subdomain (default: your OS username)
-//   DEV_PROXY_IP    the VPN/LAN IP the proxy should forward to (default: auto-detected)
+//   DEV_PROXY_IP    forward to this address instead of the one the proxy sees you coming from
 //   DEV_PROXY=0     skip the dev proxy and run on localhost only
 //   DEV_PROXY_API   registration API (default: https://api-magic-box.dev.bluehive.com)
 import { execSync } from 'child_process';
@@ -18,29 +19,10 @@ import path from 'path';
 
 const API = process.env.DEV_PROXY_API || 'https://api-magic-box.dev.bluehive.com';
 const DEV_DOMAIN = 'dev.bluehive.com';
-// Networks the proxy can reach; addresses on these win over other private addresses (e.g. home Wi-Fi).
-const DEV_NETWORKS = [
-  '192.168.242.',
-  '192.168.240.',
-  '172.27.233.',
-  '10.6.5.',
-  '10.9.0.',
-  '10.6.1.'
-];
-const PRIVATE_IP = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
 const TOKEN_FILE = path.join(os.homedir(), '.bluehive-dev-proxy.json');
 
 function username() {
   return (process.env.MIEAUTH_USER || os.userInfo().username).trim().toLowerCase();
-}
-
-function localIp() {
-  if (process.env.DEV_PROXY_IP) return process.env.DEV_PROXY_IP;
-  const addrs = Object.values(os.networkInterfaces())
-    .flat()
-    .filter((a) => a && a.family === 'IPv4' && !a.internal)
-    .map((a) => a.address);
-  return addrs.find((a) => DEV_NETWORKS.some((net) => a.startsWith(net))) || addrs.find((a) => PRIVATE_IP.test(a));
 }
 
 function hostUrl(handle) {
@@ -95,20 +77,17 @@ function writeTokens(tokens) {
 /** Register ip:port with the dev proxy. Resolves to { url, removeToken, ... } or null if it didn't work. */
 async function register({ port, handle } = {}) {
   if (process.env.DEV_PROXY === '0') return null;
-  const ip = localIp();
-  if (!ip) {
-    console.warn('dev proxy: no VPN/LAN IPv4 address found. Connect to the VPN or set DEV_PROXY_IP.');
-    return null;
-  }
-  const params = { username: username(), port, ip };
+  const params = { username: username(), port };
   if (handle) params.customHandle = handle;
-  console.log(`dev proxy: approve the "Open dev tunnel?" push in MIE Auth on your phone (user ${params.username}, ${ip}:${port})...`);
+  if (process.env.DEV_PROXY_IP) params.ip = process.env.DEV_PROXY_IP;
+  console.log(`dev proxy: approve the "Open dev tunnel?" push in MIE Auth on your phone (user ${params.username}, port ${port})...`);
   const result = await call('/register-dev-system', params, 90000);
   if (!result.ok) {
     console.error(`dev proxy: ${result.error}`);
+    if (result.status === 0) console.error('dev proxy: it is only reachable from the internal network or VPN. Are you connected?');
     return null;
   }
-  console.log(`dev proxy: ${result.url} -> ${ip}:${port}`);
+  console.log(`dev proxy: ${result.url} -> ${result.ip}:${result.port}`);
   writeTokens({ ...readTokens(), [result.url]: result.removeToken });
   return result;
 }
@@ -164,4 +143,4 @@ async function runAndUnregister(command, registration) {
   process.exit(status);
 }
 
-export { register, unregister, runAndUnregister, username, localIp };
+export { register, unregister, runAndUnregister, username };

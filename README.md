@@ -158,13 +158,14 @@ npm run start-dev
 This is an organization-specific workflow. `bin/start.mjs` chooses an available
 port and registers `https://{user}-mieauth.dev.bluehive.com` with the BlueHive
 dev proxy (api-magic-box). The proxy sends an "Open dev tunnel?" push through
-MIE Auth itself; the tunnel opens once you tap Approve. You must be on the VPN.
+MIE Auth itself; the tunnel opens once you tap Approve. Registration only works
+from the internal network or VPN.
 The script then sets `ROOT_URL` and starts Meteor with `settings.json`.
 Arguments such as `android-device` are passed through and the generated URL is
 used as `--mobile-server`. When Meteor exits, the tunnel is closed again.
 
 Set `MIEAUTH_USER` if your MIE Auth username differs from your OS username,
-`DEV_PROXY_IP` if the wrong VPN/LAN address is detected, or `DEV_PROXY=0` to
+`DEV_PROXY_IP` to forward to an address other than the one the proxy sees you coming from, or `DEV_PROXY=0` to
 skip the tunnel and run on localhost.
 
 Developers without access to that service should use `npm run start` or
