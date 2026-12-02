@@ -19,7 +19,14 @@ import path from 'path';
 const API = process.env.DEV_PROXY_API || 'https://api-magic-box.dev.bluehive.com';
 const DEV_DOMAIN = 'dev.bluehive.com';
 // Networks the proxy can reach; addresses on these win over other private addresses (e.g. home Wi-Fi).
-const DEV_NETWORKS = ['192.168.242.', '192.168.240.', '172.27.233.', '10.6.5.', '10.9.0.', '10.6.1.'];
+const DEV_NETWORKS = [
+  '192.168.242.',
+  '192.168.240.',
+  '172.27.233.',
+  '10.6.5.',
+  '10.9.0.',
+  '10.6.1.'
+];
 const PRIVATE_IP = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
 const TOKEN_FILE = path.join(os.homedir(), '.bluehive-dev-proxy.json');
 
@@ -46,20 +53,26 @@ function call(pathname, params, timeoutMs) {
   url.searchParams.set('format', 'json');
   const lib = url.protocol === 'http:' ? http : https;
   return new Promise((resolve) => {
+    // Settle exactly once, whatever happens to the connection (reset, timeout, cut-off response).
+    const unreachable = (e) => resolve({ ok: false, status: 0, error: `could not reach ${url.origin}: ${e.message}` });
     const req = lib.get(url, { headers: { accept: 'application/json' }, timeout: timeoutMs }, (res) => {
       let body = '';
       res.setEncoding('utf8');
       res.on('data', (chunk) => (body += chunk));
+      res.on('error', unreachable);
+      res.on('aborted', () => unreachable(new Error('connection closed before the response finished')));
       res.on('end', () => {
+        let result;
         try {
-          resolve(JSON.parse(body));
+          result = JSON.parse(body);
         } catch {
-          resolve({ ok: false, error: body.trim() || `HTTP ${res.statusCode}` });
+          result = { ok: false, error: body.trim() || `HTTP ${res.statusCode}` };
         }
+        resolve({ ...result, status: res.statusCode });
       });
     });
     req.on('timeout', () => req.destroy(new Error('request timed out')));
-    req.on('error', (e) => resolve({ ok: false, error: `could not reach ${url.origin}: ${e.message}` }));
+    req.on('error', unreachable);
   });
 }
 
@@ -100,15 +113,29 @@ async function register({ port, handle } = {}) {
   return result;
 }
 
-/** Close a tunnel. Uses the token saved at registration (no push); otherwise asks for a push approval. */
-async function unregister({ handle, url = hostUrl(handle) } = {}) {
+/** Forget a saved token, but only if it is still the one we used (a newer registration may have replaced it). */
+function forgetToken(url, token) {
   const tokens = readTokens();
-  const token = tokens[url];
+  if (tokens[url] !== token) return;
+  delete tokens[url];
+  writeTokens(tokens);
+}
+
+/**
+ * Close a tunnel. With a token (from this registration, or saved by an earlier one) there is no push;
+ * without one it asks for a push approval.
+ */
+async function unregister({ handle, url = hostUrl(handle), token = readTokens()[url] } = {}) {
   let result;
   if (token) {
     result = await call('/remove-dev-system', { token }, 15000);
-    delete tokens[url];
-    writeTokens(tokens);
+    // Keep the token if the proxy couldn't be reached, so `npm run unregister` can retry later.
+    // A 404 means it is already gone or was replaced by a newer registration: nothing left to close.
+    if (result.ok || result.status === 404) forgetToken(url, token);
+    if (result.status === 404) {
+      console.log(`dev proxy: ${url} was already closed or re-registered`);
+      return true;
+    }
   } else {
     const params = { username: username() };
     if (handle) params.customHandle = handle;
@@ -116,7 +143,7 @@ async function unregister({ handle, url = hostUrl(handle) } = {}) {
     result = await call('/remove-dev-system', params, 90000);
   }
   console.log(result.ok ? `dev proxy: closed ${url}` : `dev proxy: ${result.error}`);
-  return result.ok;
+  return Boolean(result.ok);
 }
 
 /** Run a command in the foreground; when it exits (including Ctrl+C), close the tunnel and exit. */
@@ -131,7 +158,9 @@ async function runAndUnregister(command, registration) {
   } catch (e) {
     status = typeof e.status === 'number' ? e.status : 1;
   }
-  if (registration) await unregister({ url: registration.url });
+  // Use this run's own token, not the saved one: another terminal may have re-registered the same
+  // URL since, and its tunnel must stay open.
+  if (registration) await unregister({ url: registration.url, token: registration.removeToken });
   process.exit(status);
 }
 
