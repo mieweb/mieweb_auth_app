@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mieauth.example/rar/neb.desktop.v1.schema.json",
+  "title": "neb.desktop.v1 authorization_details entry (RFC 9396 type)",
+  "description": "Allowlisted RAR type for desktop control through Neb. The consent renderer for this type displays ONLY these fields (AUTHORIZATION.md D1). No free-text field is rendered as prose.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "locations",
+    "actions"
+  ],
+  "properties": {
+    "type": {
+      "const": "neb.desktop.v1"
+    },
+    "locations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": {
+        "type": "string",
+        "pattern": "^neb://[a-z0-9-]{1,40}$"
+      }
+    },
+    "actions": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "session",
+          "screenshot",
+          "a11y",
+          "clipboard.read",
+          "input"
+        ]
+      }
+    },
+    "tools": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "get_session",
+          "list_windows",
+          "screenshot",
+          "get_ui_tree",
+          "find_element",
+          "get_clipboard",
+          "click",
+          "double_click",
+          "move",
+          "scroll",
+          "type_text",
+          "press_key",
+          "hotkey",
+          "ui_action",
+          "drag",
+          "activate_window"
+        ]
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[A-Za-z0-9 ._-]+$"
+        },
+        "window_title_prefix": {
+          "type": "string",
+          "maxLength": 60,
+          "pattern": "^[A-Za-z0-9 ._:,()-]+$"
+        }
+      }
+    },
+    "max_calls": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+    },
+    "max_duration_sec": {
+      "type": "integer",
+      "minimum": 30,
+      "maximum": 900
+    }
+  }
+}
