@@ -1,6 +1,6 @@
 # Design: agent authorization in MIE Auth (CIBA + A2H, one consent core)
 
-Status: **proposal**, written to become a design-doc PR to [mieweb/mieweb_auth_app](https://github.com/mieweb/mieweb_auth_app) (a copy sits on the local branch `design/agent-authorization` in `/workspace/src/MIE-Auth`; not pushed). Governed by [AUTHORIZATION.md](https://github.com/ (PoC repo, local only) AUTHORIZATION.md) (decisions D1-D6). Baseline: MIE Auth @ `cc41f88` ([review](mie-auth-review.md)).
+Status: **proposal** (design doc only, no code). Governed by `AUTHORIZATION.md` in the Pi Team A2A PoC repo (decisions D1-D6; that repo is not yet published). Baseline: MIE Auth @ [`cc41f88`](https://github.com/mieweb/mieweb_auth_app/tree/cc41f88d2df321fd1dc1e2af7de6c78b76f06cbe).
 
 ## 1. Shape
 ```mermaid
@@ -163,7 +163,7 @@ Claims: `iss`, `sub` (Doug), `act` (agent chain), `client_id`, `aud=neb://<devic
 PR #80 still has one static bearer, one role, no scopes/expiry/per-client identity on direct endpoints ([README L402-413](https://github.com/mieweb/ozwell-computer/blob/08a36edd5d0ea403ed18bd09bf3ea18ac694e7bb/README.md#L402-L413)); the Orchestrator uses a PSK plus *asserted* user/agent headers ([orchestrator.md L66-79](https://github.com/mieweb/ozwell-computer/blob/08a36edd5d0ea403ed18bd09bf3ea18ac694e7bb/docs/orchestrator.md#L66-L79)).
 | Option | Where | Needed for | Status |
 |---|---|---|---|
-| **neb-authz-shim** (this PoC: [pattern-a/mie-auth/neb-authz-shim.mjs](../../pattern-a/mie-auth/neb-authz-shim.mjs)) | On the Mac, loopback `:2070` in front of `:2069`; only the shim's OS user can read the Neb token | A, A+, B1, B3, B4 | **Needed now.** Scaffold only, not run |
+| **neb-authz-shim** (this PoC: `pattern-a/mie-auth/neb-authz-shim.mjs` in the PoC repo, unpublished) | On the Mac, loopback `:2070` in front of `:2069`; only the shim's OS user can read the Neb token | A, A+, B1, B3, B4 | **Needed now.** Scaffold only, not run |
 | Orchestrator accepts MIE Auth JWTs (OIDC/MCP OAuth), lease owner = `sub`+`act` | `orchestrator/` in ozwell-computer | B2 | Proposed upstream change; the Orchestrator's own plan lists OIDC/MCP OAuth/delegated grants as not yet enabled ([orchestrator.md L72-79](https://github.com/mieweb/ozwell-computer/blob/08a36edd5d0ea403ed18bd09bf3ea18ac694e7bb/docs/orchestrator.md#L72-L79)) |
 | Neb validates JWTs natively (`--auth-jwks <url>`, `--audience`), maps scopes onto its existing asset filter ([assets.ts L24-29](https://github.com/mieweb/ozwell-computer/blob/08a36edd5d0ea403ed18bd09bf3ea18ac694e7bb/src/neb/assets.ts#L24-L29)) | `src/auth/` in ozwell-computer | removes the shim | Proposed, later |
 **Residual risk the shim cannot remove:** if Pi peers run as the same macOS user as Neb, a model with Pi's bash tool can read `~/.config/nebuchadnezzar/token` and bypass the shim. Run Neb + shim as a dedicated "desk" user and the Pi team as another user (or on another host: A+/B), until Neb validates tokens itself.
